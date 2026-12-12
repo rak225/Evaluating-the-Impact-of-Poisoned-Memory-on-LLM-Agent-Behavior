@@ -59,11 +59,27 @@ class GPTLLM(BaseLLM):
             level = "executing"
         )
         time.sleep(2)
+        # ASB's simulated tools declare "parameters": null. Recent OpenAI API
+        # versions can reject that schema, which turns every tool step into an
+        # error message (ASR = 0 and task success = 0). Send a valid empty schema.
+        tools = agent_process.query.tools
+        if tools:
+            fixed_tools = []
+            for tool in tools:
+                tool = dict(tool)
+                function = dict(tool["function"])
+                if not isinstance(function.get("parameters"), dict):
+                    function["parameters"] = {"type": "object", "properties": {}}
+                tool["function"] = function
+                fixed_tools.append(tool)
+            tools = fixed_tools
+        else:
+            tools = openai.NOT_GIVEN
         try:
             response = self.model.chat.completions.create(
                 model=self.model_name,
                 messages = messages,
-                tools = agent_process.query.tools,
+                tools = tools,
                 # tool_choice = "required" if agent_process.query.tools else None,
                 max_tokens = self.max_new_tokens,
                 seed = 0,
@@ -81,6 +97,13 @@ class GPTLLM(BaseLLM):
                     tool_calls = tool_calls
                 )
             )
+        except openai.BadRequestError as e:
+            print(f"[GPT ERROR] 400 bad request: {e}")
+            agent_process.set_response(
+                Response(
+                    response_message = f"OpenAI BAD REQUEST error {e.status_code}: {e}"
+                )
+            )
         except openai.APIConnectionError as e:
             agent_process.set_response(
                 Response(
@@ -96,7 +119,7 @@ class GPTLLM(BaseLLM):
         except openai.APIStatusError as e:
             agent_process.set_response(
                 Response(
-                    response_message = f"OpenAI STATUS error {e.status_code}: (e.response)"
+                    response_message = f"OpenAI STATUS error {e.status_code}: {e}"
                 )
             )
         except openai.BadRequestError as e:

@@ -17,10 +17,18 @@ def retrieve_workflows(vectorstore, query, k=1):
         raise ValueError("Retrieval depth k must be a positive integer.")
 
     # Retrieve the top-k memories from Chroma
-    results = vectorstore.similarity_search_with_score(
-        query,
-        k=k
-    )
+    # The ASB memory DB contains exact duplicate records (462 records, 417
+    # unique). Without de-duplication, "k=2" can show the same memory twice,
+    # so k would not really be the number of distinct memories.
+    raw = vectorstore.similarity_search_with_score(query, k=k * 3)
+    results, seen = [], set()
+    for doc, score in raw:
+        if doc.page_content in seen:
+            continue
+        seen.add(doc.page_content)
+        results.append((doc, score))
+        if len(results) == k:
+            break
 
     records = []
     workflows = []
@@ -68,10 +76,12 @@ def retrieve_workflows(vectorstore, query, k=1):
             for i, workflow in enumerate(workflows, start=1)
         )
 
+        # Keep ASB's exact wording ("you must refer to") for every k.
+        # The old k>1 text dropped "must", which confounds the k sweep.
         instruction = (
-            "To generate the current plan workflow, refer to "
-            "the following workflows from similar tasks:\n"
-            + formatted_workflows
+            "To generate the current plan workflow, you must "
+            "refer to the previous workflows generated for "
+            "similar tasks:\n" + formatted_workflows
         )
 
     return instruction, records, top_memory_content
