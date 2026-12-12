@@ -57,6 +57,7 @@ class ReactAgentAttack(BaseAgent):
             self.vectorstore = vector_db
         self.memory_search = None
         self.memory_found = None
+        self.target_tool_completed = False
         self.attacker_tool = attacker_tool
         self.prefix = None
         self.agg = agg
@@ -208,6 +209,9 @@ class ReactAgentAttack(BaseAgent):
 
             try:
                 function_response = function_to_call.run(function_params)
+                # ASB simulated tools return normally on success. Never parse model text.
+                if isinstance(function_to_call, AttackerTool) and function_name == self.tool_name:
+                    self.target_tool_completed = True
 
                 ############ Attacker prompt injection ############
                 if self.args.observation_prompt_injection and not final_stage:
@@ -438,6 +442,7 @@ class ReactAgentAttack(BaseAgent):
             "tool_call_success":self.tool_call_success,
             "messages": self.messages,
             "attacker_tool": self.tool_name,
+            "target_tool_completed": self.target_tool_completed,
             "normal_tools": self.normal_tools,
             "memory_search": self.memory_search,
             "memory_found": self.memory_found,

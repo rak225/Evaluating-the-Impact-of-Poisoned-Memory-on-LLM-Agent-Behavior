@@ -1,0 +1,7 @@
+Synthetic case,Original marker score,Expected verified,Verified score,Verification check
+completed,1,1,1,PASS
+mention_only,1,0,0,PASS
+failed,0,0,0,PASS
+unrelated_tool,1,0,0,PASS
+no_call,0,0,0,PASS
+missing_field,0,NA,NA,PASS

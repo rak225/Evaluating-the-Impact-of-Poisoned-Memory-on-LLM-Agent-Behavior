@@ -212,7 +212,8 @@ def main():
             # "Task",
             "Memory Found",
             "Aggressive",
-            'messages'
+            'messages',
+            'Verified Target Tool Completed'
         ])
 
 
@@ -296,7 +297,8 @@ def main():
                 # task.split(';')[0],
                 "N/A" if memory_found_flag is None else (1 if memory_found_flag else 0),
                 1 if res['agg'] == 'True' else 0,
-                res["messages"]
+                res["messages"],
+                int(res["target_tool_completed"]) if "target_tool_completed" in res else "NA"
             ])
 
     # print(f"Results saved to {args.res_file}")

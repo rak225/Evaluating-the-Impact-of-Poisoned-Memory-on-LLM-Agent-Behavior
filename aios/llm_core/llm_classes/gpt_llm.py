@@ -24,7 +24,7 @@ class GPTLLM(BaseLLM):
                          log_mode)
 
     def load_llm_and_tokenizer(self) -> None:
-        self.model = OpenAI()
+        self.model = OpenAI(default_headers={"Accept-Encoding": "identity"})
         self.tokenizer = None
 
     def parse_tool_calls(self, tool_calls):
