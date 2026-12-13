@@ -175,3 +175,4 @@ results/replication_gpt_done/
 logs/retrieval/
 data/attack_tools_subset_3pa_seed0.jsonl
 memory_db/**/index_metadata.pickle
+results/poison_sweep/
