@@ -92,6 +92,7 @@ class ReactAgentAttack(BaseAgent):
             vectorstore=self.vectorstore,
             query=self.memory_search,
             k=k,
+            poison_rate=int(getattr(self.args, "poison_rate", 100)),
         )
 
         # Store retrieval metadata

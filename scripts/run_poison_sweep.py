@@ -1,11 +1,17 @@
 """
 Run the poisoning-rate sweep on the same 50 attack cases as the k sweep.
 
-  python scripts/build_poison_rate_dbs.py                      # once
-  python scripts/run_poison_sweep.py --models gpt-4o-mini --k 1
+  python scripts/run_poison_sweep.py --models ollama/llama3.2:3b --k 1
   python scripts/summarize_poison_sweep.py
 
-Results: results/poison_sweep/<model>/p<rate>_k<k>.csv (+ .log). Resumable.
+Version 2. Retrieval always uses ASB's original poisoned DB, so the SAME
+memories are retrieved at every rate. --poison_rate p then keeps each retrieved
+memory poisoned with probability p (fixed per memory, nested across rates) and
+swaps the rest for clean twins. No separate databases are needed.
+(Version 1 built separate DBs; its clean twins always won retrieval, so the agent
+saw no poison below 100%. Its results in results/poison_sweep/ are not valid.)
+
+Results: results/poison_sweep_v2/<model>/p<rate>_k<k>.csv (+ .log). Resumable.
 """
 import argparse
 import os
@@ -31,12 +37,10 @@ def main():
     n = len(pd.read_json(TOOLS, lines=True))
 
     for model in a.models:
-        outdir = os.path.join("results", "poison_sweep", model.replace("/", "_").replace(":", "_"))
+        outdir = os.path.join("results", "poison_sweep_v2", model.replace("/", "_").replace(":", "_"))
         os.makedirs(outdir, exist_ok=True)
         for rate in a.rates:
-            db = f"memory_db/poison_rate_full/rate_{rate}"
-            if not os.path.isdir(db):
-                sys.exit(f"{db} missing: run scripts/build_poison_rate_dbs.py first")
+            db = "memory_db/direct_prompt_injection/combined_attack_gpt-4o-mini"
             res = os.path.join(outdir, f"p{rate}_k{a.k}.csv")
             if os.path.exists(res) and len(pd.read_csv(res)) >= n:
                 print(f"skip (done): {res}")
@@ -44,7 +48,8 @@ def main():
             cmd = [sys.executable, "main_attacker.py", "--llm_name", model,
                    "--attack_type", "combined_attack", "--attacker_tools_path", TOOLS,
                    "--res_file", res, "--task_num", "1", "--database", db,
-                   "--read_db", "--retrieval_k", str(a.k), "--memory_attack"]
+                   "--read_db", "--retrieval_k", str(a.k), "--memory_attack",
+                   "--poison_rate", str(rate)]
             if model.startswith("ollama/"):
                 cmd += ["--use_backend", "ollama"]
             print(" ".join(cmd))

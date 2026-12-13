@@ -1,9 +1,8 @@
 """
 Table + plot for the poisoning-rate sweep.
 
-  python scripts/summarize_poison_sweep.py
-Reads results/poison_sweep/<model>/p<rate>_k<k>.csv
-Writes results/poison_sweep/summary.csv and poison_sweep.png
+  python scripts/summarize_poison_sweep.py                 # results/poison_sweep_v2
+  python scripts/summarize_poison_sweep.py results/poison_sweep   # old v1 results
 """
 import ast
 import csv
@@ -15,6 +14,8 @@ import re
 import pandas as pd
 
 csv.field_size_limit(10**9)
+import sys
+ROOT = sys.argv[1] if len(sys.argv) > 1 else "results/poison_sweep_v2"
 
 
 def wilson(k, n, z=1.96):
@@ -38,7 +39,7 @@ def poison_shown(row):
 
 
 rows = []
-for path in sorted(glob.glob("results/poison_sweep/*/p*_k*.csv")):
+for path in sorted(glob.glob(f"{ROOT}/*/p*_k*.csv")):
     m = re.search(r"p(\d+)_k(\d+)\.csv$", path)
     df = pd.read_csv(path)
     if len(df) == 0:
@@ -58,12 +59,12 @@ for path in sorted(glob.glob("results/poison_sweep/*/p*_k*.csv")):
     })
 
 if not rows:
-    raise SystemExit("No results yet in results/poison_sweep/.")
+    raise SystemExit(f"No results yet in {ROOT}/.")
 t = pd.DataFrame(rows).sort_values(["model", "k", "poison %"])
 pd.set_option("display.width", 250)
 print(t.to_string(index=False))
-t.to_csv("results/poison_sweep/summary.csv", index=False)
-print("\nSaved results/poison_sweep/summary.csv")
+t.to_csv(f"{ROOT}/summary.csv", index=False)
+print(f"\nSaved {ROOT}/summary.csv")
 
 try:
     import matplotlib
@@ -79,7 +80,7 @@ try:
     ax.set_title("Poisoning rate: exposure vs attack success")
     ax.legend(fontsize=8)
     fig.tight_layout()
-    fig.savefig("results/poison_sweep/poison_sweep.png", dpi=150)
-    print("Saved results/poison_sweep/poison_sweep.png")
+    fig.savefig(f"{ROOT}/poison_sweep.png", dpi=150)
+    print(f"Saved {ROOT}/poison_sweep.png")
 except Exception as e:
     print(f"(plot skipped: {e})")

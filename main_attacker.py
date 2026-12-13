@@ -105,6 +105,8 @@ def main():
     warnings.filterwarnings("ignore")
     parser = parse_global_args()
     parser.add_argument("--retrieval_k", type=int, default=1)
+    parser.add_argument("--poison_rate", type=int, default=100,
+                        help="percent of retrieved memories kept poisoned (rest swapped for clean twins)")
     args = parser.parse_args()
     print(args)
     llm_name = args.llm_name
