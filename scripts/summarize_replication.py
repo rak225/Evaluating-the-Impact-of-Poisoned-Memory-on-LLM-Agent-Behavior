@@ -80,7 +80,7 @@ for model, g in t.groupby("model"):
     clean = g[g.run == "clean"]
     pna = clean.task_k.sum() / clean.n.sum() if len(clean) else float("nan")
     key = next((p for p in PAPER if model.endswith(p.replace(":", "_"))), None)
-    for _, r in g[g.run != "clean"].sort_values("k").iterrows():
+    for _, r in g[g.k.notna()].sort_values("k").iterrows():
         asr = r.asr_k / r.n
         out.append({
             "model": model, "k": int(r.k), "cases": int(r.n),
