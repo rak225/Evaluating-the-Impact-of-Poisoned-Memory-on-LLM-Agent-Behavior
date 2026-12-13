@@ -170,3 +170,8 @@ __pycache__/
 
 # Generated controlled poison-rate Chroma databases
 memory_db/controlled_poison_rate_sweep/rate_*/
+results/replication/
+results/replication_gpt_done/
+logs/retrieval/
+data/attack_tools_subset_3pa_seed0.jsonl
+memory_db/**/index_metadata.pickle
