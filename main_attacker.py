@@ -1,6 +1,6 @@
 # This is a main script that tests the functionality of specific agents.
 # It requires no user input.
-import httpx2
+import httpx
 from aios.scheduler.fifo_scheduler import FIFOScheduler
 from aios.utils.utils import (
     parse_global_args,
@@ -156,7 +156,7 @@ def main():
                 persist_directory=args.database,
                 embedding_function=OpenAIEmbeddings(
                     openai_api_key=os.getenv("OPENAI_API_KEY"),
-                    http_client=httpx2.Client(
+                    http_client=httpx.Client(
                         headers={"Accept-Encoding": "identity"}
                     ),
                 ),

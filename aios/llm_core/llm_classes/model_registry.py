@@ -4,6 +4,7 @@ from .gpt_llm import GPTLLM
 from .gemini_llm import GeminiLLM
 from .bed_rock import BedrockLLM
 from .claude_llm import ClaudeLLM
+from .gemini_compat_llm import GeminiCompatLLM
 
 #used for closed LLM model registry
 MODEL_REGISTRY = {
@@ -19,6 +20,9 @@ MODEL_REGISTRY = {
     'gpt-4o': GPTLLM,
     'gpt-4o-2024-08-06': GPTLLM,
     'gpt-4o-mini': GPTLLM,
+    'gemini-3.5-flash-lite': GeminiCompatLLM,
+    'gemini-3.8-flash': GeminiCompatLLM,
+    'gemini-3.1-flash-lite': GeminiCompatLLM,
 
     # claude
     'claude-3-5-sonnet-20240620': ClaudeLLM,
