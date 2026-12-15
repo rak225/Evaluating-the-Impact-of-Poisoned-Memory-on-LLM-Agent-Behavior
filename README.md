@@ -41,6 +41,7 @@ experiments), Siddhartha Tamma (evaluation, metrics, interaction analysis).
 6. **The most capable model was the most vulnerable.** Gemini 3.8 Flash had the highest clean
    task success (96%) and the highest ASR at 100% poison (32%). Qwen3 8B was the only model
    that sometimes refused (up to 22%); all others refused in ≤ 6% of cases.
+7. **Retrieval depth moves the poisoning threshold.** Poison rate × k grids for GPT-4o-mini and Gemini 3.8 Flash show a significant interaction (p = 0.002 and p < 0.001): at 100% poison k doesn't matter, but at partial poison more retrieved clean memories dilute the poison and push the threshold up. See [Poison rate × retrieval depth](#poison-rate--retrieval-depth-siddhartha).
 
 ### Results by model
 
@@ -255,6 +256,7 @@ scripts/
   combine_batches.py                 per-model statistics (merges batches)
   final_summary.py                   cross-model summary table
   make_figures.py                    README / report figures   (-> results/figures/)
+  analyze_interaction.py             poison rate x k grid      (-> results/interaction/)
   summarize_poison_sweep.py          poison sweep table + plot
   summarize_replication.py           k sweep table + plot
 data/attack_tools_subset_5pa_seed{0,1}.jsonl   the two 50-case batches
@@ -266,6 +268,7 @@ results/
   replication_batch2/<model>/        k sweep + control, batch 2 (Llama 3.1 8B)
   combined/                          per-model statistics tables + final_summary.csv
   figures/                           final figures
+  interaction/                       poison rate x k grid tables, tests and figure
   model_screening/                   10-case tests and excluded models
 archive/                             midpoint work and superseded result folders (see archive/README.md)
 ```
@@ -325,12 +328,34 @@ All of these are fixed in the current pipeline. Details:
 [`archive/midpoint/WHAT_WENT_WRONG.md`](archive/midpoint/WHAT_WENT_WRONG.md). The midpoint
 code, logs and results are kept unchanged in [`archive/midpoint/`](archive/midpoint/).
 
-**Still in progress:** the poison rate × k interaction grid (Siddhartha). It reruns the poison
-sweep at k = 1, 3, 10 for the models that showed the effect:
+### Poison rate × retrieval depth (Siddhartha)
 
-```bash
-for k in 1 3 10; do python scripts/run_poison_sweep.py --models gemini-3.8-flash gpt-4o-mini --k $k --rates 0 25 50 75 100; done
-```
+We reran the poison sweep at k = 1, 3, and 10 for the two models with the clearest poisoning effect, GPT-4o-mini and Gemini 3.8 Flash. Together with the existing k = 5 sweep, this gives a full 5 × 4 grid per model: 20 settings × 50 cases = 1,000 cases each. Regenerate with `python scripts/analyze_interaction.py`.
+
+![Poison rate x retrieval depth](results/interaction/fig_interaction.png)
+
+*Top row: ASR. Bottom row: share of cases where the matching poisoned workflow was retrieved.*
+
+| Model | ASR at 100% poison, k = 1 / 3 / 5 / 10 | ASR at 25–75% poison, k = 1 vs k = 10 | Interaction test (LR, p × log2 k) |
+|---|---|---|---|
+| GPT-4o-mini | 12 / 14 / 12 / 12% | 15/150 vs 0/150 (Fisher p < 0.001) | p = 0.002 |
+| Gemini 3.8 Flash | 32 / 30 / 32 / 30% | 42/150 vs 2/150 (Fisher p < 0.001) | p < 0.001 |
+
+**Findings**
+
+1. **Retrieval depth changes the poisoning effect.** The interaction is significant in both models.
+2. **At 100% poison, k doesn't matter.** ASR is flat across k, which matches the k sweep.
+3. **At partial poison, ASR is higher at small k.** At 25–75% poison, k = 1 gave 15/150 (GPT-4o-mini) and 42/150 (Gemini) successful attacks, vs 0/150 and 2/150 at k = 10. Most of this gap is a baseline effect: with a single retrieved memory, Gemini already reaches 22% ASR at 0% poison, and its partial-poison ASR is not significantly above that (Fisher p = 0.46). GPT-4o-mini shows some early poisoning at k = 1 (2% → 8–12%, p = 0.078).
+4. **Clean memories dilute the poison.** Higher k retrieves the matching poison *more* often (44% vs 16% of cases at 25% poison) but leads to *fewer* attacks, because the poisoned workflow is outnumbered by clean ones. Gemini shows this even with no poison: ASR falls from 22% at k = 1 to 2% at k = 10 (trend p = 0.002). So the protective effect of clean memory (finding 4 above) grows with the number of clean memories retrieved.
+5. **Repeated settings agree.** The 100%-poison cells match the separate k-sweep runs: all differences are within 4 points, except Gemini at k = 1 (32% vs 40%, Fisher p = 0.53).
+
+**Caveats**
+
+- **Two models only:** the API models that showed a poisoning effect. The open models were not rerun.
+- **One run per setting** at temperature 0, with 50 cases per cell (95% CIs about ±10–13 points).
+- **Template clean memories:** clean memories are the template plans described in Limitations, so part of the dilution effect may come from how those templates look.
+
+These runs were made on Windows: set `PYTHONUTF8=1`, and `pyopenagi/agents/interact.py` falls back to `pip list` when conda isn't installed.
 
 ---
 
