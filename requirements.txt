@@ -1,25 +1,26 @@
+# Tested on Python 3.11 (macOS, Apple silicon) in December 2026.
+# The original ASB pins (openai==1.20.0, pydantic==2.7.0, protobuf==4.25.3) no longer
+# resolve together with current langchain / chromadb, so they are replaced by ranges.
 google-generativeai
-openai==1.20.0
+openai>=1.104.2,<2
 pandas==2.2.2
-protobuf==4.25.3
-pydantic==2.7.0
+pydantic>=2.7.4,<3
 Pympler==1.0.1
 click==8.1.7
 ollama
 fastapi
-torch
+torch>=2.4
 transformers
 accelerate
 anthropic
 chromadb
-langchain-chroma
-langchain-core
-langchain-openai
-langchain-ollama
+langchain-chroma>=0.2.4,<0.3
+langchain-core>=0.3.70,<0.4
+langchain-openai>=0.3.34,<0.4
+langchain-ollama>=0.3.5,<0.4
 python-dotenv
 diffusers
 arxiv
-httpx2
 jsonlines
 matplotlib
 numpy

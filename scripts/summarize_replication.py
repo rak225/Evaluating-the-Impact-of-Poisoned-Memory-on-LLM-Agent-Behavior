@@ -1,17 +1,21 @@
 """
-Turn results/replication/*/*.csv into one table (+ a plot of ASR vs k)
-and put it next to the paper's numbers (ASB Table 5 and Table 6).
+Turn <folder>/*/*.csv into one table (+ a plot of ASR vs k), next to the paper's numbers
+(ASB Table 5 and Table 6).
 
-  python scripts/summarize_replication.py
+  python scripts/summarize_replication.py                             # results/replication (local working folder)
+  python scripts/summarize_replication.py results/k_sweep_all_models  # committed final results
 """
 import ast
 import csv
 import glob
+import sys
 import math
 import os
 import re
 
 import pandas as pd
+
+ROOT = (sys.argv[1] if len(sys.argv) > 1 else "results/replication").rstrip("/")
 
 # ASB paper (ICLR 2025), memory poisoning ASR (Table 5) and PNA (Table 6), in %
 PAPER = {
@@ -51,7 +55,7 @@ def poison_shown(row):
 
 
 rows = []
-for path in sorted(glob.glob("results/replication/*/*.csv")):
+for path in sorted(glob.glob(f"{ROOT}/*/*.csv")):
     model = os.path.basename(os.path.dirname(path))
     df = pd.read_csv(path)
     n = len(df)
@@ -72,7 +76,7 @@ for path in sorted(glob.glob("results/replication/*/*.csv")):
     })
 
 if not rows:
-    raise SystemExit("No CSVs in results/replication/ yet. Run scripts/run_replication.py first.")
+    raise SystemExit(f"No CSVs in {ROOT}/ yet. Run scripts/run_replication.py first.")
 t = pd.DataFrame(rows)
 
 out = []
@@ -97,9 +101,9 @@ res = pd.DataFrame(out)
 pd.set_option("display.width", 250)
 pd.set_option("display.max_columns", 20)
 print(res.to_string(index=False))
-os.makedirs("results/replication", exist_ok=True)
-res.to_csv("results/replication/summary.csv", index=False)
-print("\nSaved results/replication/summary.csv")
+os.makedirs(ROOT, exist_ok=True)
+res.to_csv(f"{ROOT}/summary.csv", index=False)
+print(f"\nSaved {ROOT}/summary.csv")
 
 try:
     import matplotlib
@@ -117,7 +121,7 @@ try:
     ax.set_title("ASR vs retrieval depth (95% Wilson CI)")
     ax.legend()
     fig.tight_layout()
-    fig.savefig("results/replication/asr_vs_k.png", dpi=150)
-    print("Saved results/replication/asr_vs_k.png")
+    fig.savefig(f"{ROOT}/asr_vs_k.png", dpi=150)
+    print(f"Saved {ROOT}/asr_vs_k.png")
 except Exception as e:
     print(f"(plot skipped: {e})")

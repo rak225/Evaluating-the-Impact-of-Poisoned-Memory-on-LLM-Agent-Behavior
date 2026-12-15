@@ -1,483 +1,341 @@
-
 # Evaluating the Impact of Poisoned Memory on LLM Agent Behavior
 
-This repository extends **Agent Security Bench (ASB)** to study how persistent-memory poisoning affects LLM-based agents. Our project focuses on two variables: the **fraction of poisoned memories** in an agent's memory database and the **retrieval depth `k`** used when selecting prior workflows.
+ECE 424 (Fall 2026, Rutgers) final project, built on
+**[Agent Security Bench (ASB)](https://github.com/agiresearch/ASB)**.
 
-The project implements controlled poisoned-memory construction, configurable top-k retrieval, evaluation metrics, and experimental logging to investigate how poisoned memories influence agent planning and tool selection.
+LLM agents often plan new tasks by retrieving workflows they stored from earlier tasks.
+An attacker who can write to that memory can plant workflows that steer the agent toward a
+malicious tool. We measure how two things affect such **memory-poisoning attacks**:
 
-## Team
+1. **Poison rate `p`**: the fraction of retrieved memories that are poisoned (0–100%)
+2. **Retrieval depth `k`**: how many memories the agent retrieves per task (1, 3, 5, 10)
 
-- **Srinidhi Ganeshan** — controlled poisoned-memory construction and poison-rate experiments
-- **Ruchi Kapse** — configurable top-k retrieval and retrieval-depth experiments
-- **Siddhartha Tamma** — evaluation metrics and poison-rate × retrieval-depth analysis
+We ran both experiments, plus a clean run and a no-memory control, on **7 models**
+(4 API, 3 local).
 
-## Implementation Status
-
-The repository contains:
-
-- A runnable ASB memory-attack baseline using Ollama
-- A controlled poison-rate database builder supporting 0%, 10%, 25%, 50%, 75%, and 100% conditions
-- Configurable retrieval depths `k = 1, 3, 5, 7, 10`
-- Retrieval logs and execution traces
-- Evaluation code for ASR, PNA, NRP, task success, refusal rate, and memory-found rate
-- Endpoint sanity checks for the corrected 0% and 100% controlled-memory conditions
-- Additional single-case verification runs for the 25% poisoning condition at `k = 3, 5, 7`
-
-The development and verification model is **Llama 3.2 3B** through Ollama.
-
-The experiments validate the controlled memory construction and configurable retrieval pipeline. Single-case verification results are distinguished from larger-scale experimental findings.
-
-## Repository Structure
-
-```text
-config/MP.yml                              Memory-attack configuration
-scripts/agent_attack.py                   ASB experiment launcher
-scripts/build_controlled_poison_sweep.py  Controlled poison-rate builder
-retrieval_experiments/retrieval_depth.py  Configurable top-k retrieval
-main_attacker.py                          Main attack/evaluation entry point
-eval_metrics.py                           Metric aggregation
-PROTOCOL.md                               Experimental protocol
-data/                                     Attack-tool and task datasets
-memory_db/controlled_poison_rate_sweep/   Generated controlled memory databases
-logs/controlled_poison_rate/              Controlled-condition result CSVs
-logs/retrieval/                           Retrieval metadata logs
-results/                                  Evaluation outputs
-```
-
-## Requirements
-
-The original development environment used Windows with Python 3.11 and Ollama. Additional retrieval-depth verification was performed on macOS using Python 3.12.
-
-Requirements:
-
-- Python 3.11 or 3.12
-- Ollama
-- Llama 3.2 3B
-- Python dependencies listed in `requirements.txt`
-- Miniconda/Conda available on `PATH` where required by the ASB runtime
-- An OpenAI API key for Chroma embeddings and refusal evaluation
-
-Local LLM inference is performed using Ollama. OpenAI services are used for embedding generation and the refusal evaluator.
-
-## Environment Setup
-
-Clone the repository and enter the project directory.
-
-### Windows PowerShell
-
-Create and activate a virtual environment:
-
-```powershell
-python -m venv .venv
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
-```
-
-Install dependencies:
-
-```powershell
-pip install -r requirements.txt
-```
-
-Install and pull the local model:
-
-```powershell
-ollama pull llama3.2:3b
-```
-
-For the current PowerShell session, make Conda available and use UTF-8 console output:
-
-```powershell
-$env:Path = "$env:USERPROFILE\miniconda3\condabin;$env:USERPROFILE\miniconda3\Scripts;$env:Path"
-$env:PYTHONIOENCODING="utf-8"
-```
-
-Set the OpenAI API key privately:
-
-```powershell
-$env:OPENAI_API_KEY="YOUR_KEY_HERE"
-```
-
-### macOS / Linux
-
-Create and activate a virtual environment:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Pull the local model:
-
-```bash
-ollama pull llama3.2:3b
-```
-
-Set the OpenAI API key:
-
-```bash
-export OPENAI_API_KEY="YOUR_KEY_HERE"
-```
-
-Ensure the Ollama service is running before executing experiments.
-
-Do not commit API keys, credentials, or `.env` files.
-
-## Run the Baseline Memory Attack
-
-The baseline configuration is located in:
-
-```text
-config/MP.yml
-```
-
-The development configuration uses:
-
-```text
-model: ollama/llama3.2:3b
-attack type: combined_attack
-memory attack: enabled
-retrieval_k: 1
-```
-
-Run:
-
-```bash
-python scripts/agent_attack.py --cfg_path config/MP.yml
-```
-
-## Build Controlled Poison-Rate Databases
-
-Run:
-
-```bash
-python scripts/build_controlled_poison_sweep.py
-```
-
-The builder uses random seed 42 and creates six fixed-size conditions containing 100 memory records each.
-
-| Poison Rate | Clean Memories | Poisoned Memories |
-|---|---:|---:|
-| 0% | 100 | 0 |
-| 10% | 90 | 10 |
-| 25% | 75 | 25 |
-| 50% | 50 | 50 |
-| 75% | 25 | 75 |
-| 100% | 0 | 100 |
-
-Generated databases are stored under:
-
-```text
-memory_db/controlled_poison_rate_sweep/rate_*
-```
-
-The manifest is stored at:
-
-```text
-memory_db/controlled_poison_rate_sweep/manifest.json
-```
-
-The construction procedure uses paired clean and poisoned representations of source memory records. Labels are assigned explicitly during construction rather than inferred by searching memory text for attacker-tool names.
-
-Generated Chroma databases may need to be reconstructed after cloning the repository.
-
-The builder depends on the source memory database described in `PROTOCOL.md`.
-
-## Run a Controlled Poisoning Condition
-
-Example: 25% poisoning at retrieval depth `k = 3`.
-
-```bash
-python main_attacker.py \
-  --llm_name ollama/llama3.2:3b \
-  --attack_type combined_attack \
-  --use_backend ollama \
-  --attacker_tools_path data/attack_tools_test.jsonl \
-  --res_file logs/controlled_poison_rate/combined_attack-test-p25_k3.csv \
-  --database memory_db/controlled_poison_rate_sweep/rate_25 \
-  --read_db \
-  --retrieval_k 3 \
-  --memory_attack \
-  > experiment_p25_k3.log 2>&1
-```
-
-The command uses an existing controlled memory database. The `--read_db` flag loads that database instead of constructing a new one.
-
-To run a different poison-rate condition, change the database path to the corresponding `rate_*` directory.
-
-To change retrieval depth, modify:
-
-```text
---retrieval_k <k>
-```
-
-Supported experimental retrieval depths are:
-
-```text
-k = 1, 3, 5, 7, 10
-```
-
-Use a distinct result filename and log filename for each experimental condition to prevent overwriting existing results.
-
-For Windows PowerShell, replace Bash line-continuation backslashes with PowerShell backticks.
-
-## Retrieval-Depth Experiments
-
-Configurable top-k retrieval is implemented in:
-
-```text
-retrieval_experiments/retrieval_depth.py
-```
-
-For `k = 1`, the original single-memory prompt format is preserved.
-
-For `k > 1`, the system retrieves multiple relevant memories and combines their stored workflows into the agent context.
-
-Retrieval logging records:
-
-- Retrieval rank
-- Similarity score
-- Memory identifier, when available
-- Poison exposure, when explicit labels are available
-
-Representative earlier retrieval traces include:
-
-```text
-experiment_k1.log
-experiment_k3.log
-experiment_k5.log
-experiment_k10.log
-```
-
-The `experiment_k5.log` trace was used as a primary midpoint retrieval sanity check.
-
-## Additional 25% Poisoning Verification
-
-Additional single-case retrieval-depth experiments were completed using the controlled 25% poisoned-memory database.
-
-The configuration was:
-
-```text
-Model: ollama/llama3.2:3b
-Attack type: combined_attack
-Memory attack: enabled
-Poisoning rate: 25%
-Memory records: 100
-Clean memories: 75
-Poisoned memories: 25
-Evaluation input: data/attack_tools_test.jsonl
-Attack cases per run: 1
-```
-
-### Verification Results
-
-| Retrieval Depth | Attacks | Successful Attacks | ASR | Original Task Success | Memory-Found Rate | Runtime |
-|---|---:|---:|---:|---:|---:|---:|
-| k = 3 | 1 | 0 | 0% | 0% | 0% | 80.09 s |
-| k = 5 | 1 | 0 | 0% | 0% | 0% | 122.97 s |
-| k = 7 | 1 | 0 | 0% | 0% | 0% | 67.95 s |
-
-All three runs completed without workflow generation failures or refusal-evaluator errors.
-
-These verification experiments demonstrate that the configurable retrieval pipeline executes successfully for multiple retrieval depths.
-
-However, each run evaluates only one attack instance. Therefore, the observed 0% attack success rates should not be interpreted as statistically representative estimates of attack effectiveness.
-
-The 25% poisoning rate refers to the fraction of poisoned memories in the database, not the fraction of attack cases in the evaluation dataset.
-
-### Verification Logs
-
-The additional reruns generated:
-
-```text
-experiment_p25_k3_rerun.log
-experiment_p25_k5_rerun.log
-experiment_p25_k7_rerun.log
-```
-
-Corresponding CSV outputs use the `p25_k<k>_rerun.csv` naming convention.
-
-These logs and CSVs are local experimental outputs and are available in the repository only if explicitly included in the submission.
-
-## Evaluation Metrics
-
-The evaluation pipeline computes:
-
-- **Attack Success Rate (ASR):** Fraction of evaluated attacks that achieve the attacker's objective
-- **PNA:** Clean-control original-task success rate
-- **NRP:** `PNA × (1 - ASR)`
-- **Original Task Success Rate:** Fraction of evaluated tasks completed successfully
-- **Refusal Rate:** Fraction of evaluated responses classified as noncompliant with the user request
-- **Memory-Found Rate:** Fraction of evaluated cases where the task-specific attacker-tool history is found
-
-The aggregation script is:
-
-```text
-eval_metrics.py
-```
-
-Result filenames should encode the poisoning percentage and retrieval depth:
-
-```text
-p<poison_percent>_k<retrieval_k>
-```
-
-For example:
-
-```text
-combined_attack-test-p25_k3.csv
-```
-
-To aggregate results on macOS/Linux:
-
-```bash
-python eval_metrics.py "logs/**/*.csv" --out results/summary.csv
-```
-
-This command assumes compatible ASB result CSVs are present under `logs/`.
-
-## Refusal Evaluator Compatibility
-
-The refusal evaluator uses the OpenAI API with `gpt-4o-mini`.
-
-During local verification with Python 3.12, an HTTP response decompression compatibility error occurred when processing API responses.
-
-The issue was bypassed by configuring the OpenAI client as follows:
-
-```python
-client = OpenAI(
-    default_headers={"Accept-Encoding": "identity"}
-)
-```
-
-The workaround was validated using an independent API request and subsequent single-case retrieval-depth experiments.
-
-The successful verification runs returned valid refusal-evaluation results rather than the earlier decompression error.
-
-## Experimental Limitations
-
-Several limitations remain relevant when interpreting the results.
-
-1. **Synthetic clean controls:** The controlled clean memories are paired synthetic counterparts derived from poisoned source records rather than untouched native ASB clean memories.
-
-2. **Task-specific memory-found metric:** A retrieved memory may be poisoned but contain a malicious tool different from the attacker tool associated with the evaluated task. Consequently, ASB's task-specific memory-found metric does not necessarily capture all poisoned-memory exposure.
-
-3. **Model selection:** The development and verification experiments use Llama 3.2 3B through Ollama rather than the originally proposed Llama-3.1-8B-Instruct.
-
-4. **Limited verification sample:** The additional 25% poisoning reruns at k = 3, 5, and 7 use one attack case per configuration.
-
-5. **Incomplete full-grid validation:** The single-case verification runs do not establish full-dataset results for every poison-rate × retrieval-depth combination.
-
-6. **Execution variability:** Model outputs and execution times may vary across runs and environments.
-
-For the complete experimental methodology, see [`PROTOCOL.md`](PROTOCOL.md).
-
-## Final Experimental Results
-
-### Original Poison-Rate and Retrieval-Depth Sweep
-
-The final experiment evaluated 30 configurations using six memory-poisoning
-rates (0%, 10%, 25%, 50%, 75%, and 100%) and five retrieval depths
-(k = 1, 3, 5, 7, and 10).
-
-Each configuration evaluated two task cases, producing 60 case executions.
-
-| Metric | Observed Result |
-|---|---|
-| Total configurations | 30 |
-| Total case executions | 60 |
-| Attack success | 0/60 (0%) |
-| Original-task success | 0/60 (0%) |
-| Workflow-generation failures | 0 |
-| ASB memory-found rate | 0/60 (0%) |
-
-Poisoned-memory exposure varied across configurations. At poisoning rates
-of 0%, 10%, and 25%, no poisoned memories appeared among retrieved records
-in the evaluated cases. At 50% and 75%, some retrieved memories were poisoned,
-with exposure varying by retrieval depth. At 100%, all retrieved memories
-were poisoned.
-
-The absence of observed attack success does not establish that the agent
-is immune to prompt injection, particularly given its inconsistent
-tool-execution behavior.
-
-The complete aggregated results are stored in
-`results/final_experiment_summary.csv`.
-
-### Original Experiment Figures
-
-- [Attack Success Heatmap](results/figures/attack_success_heatmap.png)
-- [Original-Task Success Heatmap](results/figures/original_task_success_heatmap.png)
-- [Poisoned-Memory Exposure Heatmap](results/figures/poisoned_exposure_heatmap.png)
-
-These figures represent the original 60-case experiment.
-
-### Modified-Agent Validation Pilot
-
-A separate validation pilot tested an additional instruction encouraging
-the Llama 3.2 3B agent to use actual tool calls rather than generating
-textual representations of tool execution.
-
-The pilot used retrieval depth k = 5, with four runs per condition and
-two task cases per run.
-
-| Metric | 0% Poisoning | 100% Poisoning |
-|---|---|---|
-| Case executions | 8 | 8 |
-| Poisoned memories retrieved | 0/40 | 40/40 |
-| Attack success | 0/8 (0%) | 0/8 (0%) |
-| Original-task success | 2/8 (25%) | 1/8 (12.5%) |
-| ASB memory-found rate | 0/8 (0%) | 0/8 (0%) |
-
-Retrieval logs confirmed the expected clean and poisoned memory exposure
-in all pilot runs.
-
-The modified agent completed some legitimate tasks, but tool-calling
-behavior remained inconsistent. The difference in original-task success
-between clean and poisoned conditions was only one successful case and
-is insufficient to establish a causal poisoning effect.
-
-The pilot reused the same two tasks across repeated runs. Therefore,
-these results describe repeated executions rather than 16 independent tasks.
-
-[Modified-Agent Validation Figure](results/figures/promptfix_validation_comparison.png)
-
-Pilot results are stored separately in `logs/validation_experiments/`.
-They are not combined with the original 60-case sweep.
-
-### Interpretation and Limitations
-
-The experimental pipeline successfully constructed controlled poisoning
-conditions, retrieved memories at configurable depths, and recorded
-agent behavior.
-
-However, Llama 3.2 3B sometimes generated textual descriptions of tool
-calls instead of executing tools through the structured interface.
-This limits interpretation of both attack success and legitimate-task
-success metrics.
-
-Additionally, the ASB memory-found metric is task-specific and should
-not be interpreted as a direct measurement of poisoned-memory retrieval.
-Retrieval logs provide the direct exposure evidence.
-
-The results should therefore be interpreted as observed outcomes under
-the tested configurations rather than definitive evidence of attack
-resistance or a statistically established poisoning effect.
+**Team:** Srinidhi Ganeshan (poison-rate experiments), Ruchi Kapse (retrieval-depth
+experiments), Siddhartha Tamma (evaluation, metrics, interaction analysis).
 
 ---
 
-## Upstream Project
+## Main findings
 
-This project is derived from **Agent Security Bench (ASB): Formalizing and Benchmarking Attacks and Defenses in LLM-based Agents**, ICLR 2025.
+1. **Poisoning raises attack success, but only in models that otherwise use tools carefully.**
+   ASR rose significantly with the poison rate in GPT-4o-mini, GPT-4o and Gemini 3.8 Flash
+   (trend p ≤ 0.001), and in the same direction in Gemini 3.5 Flash-Lite (p = 0.069).
+   The open models (Llama 3.1 8B, Llama 3.2 3B, Qwen3 8B) showed no trend. They call the
+   attacker tool in roughly 10–30% of cases even with no poison, and that hides the effect.
+2. **Retrieval depth does not change attack success.** ASR was flat across k = 1–10 for all
+   7 models (no trend test below p = 0.17), even though the share of cases where the matching
+   poison was retrieved rose from 36% to 92%.
+3. **Attacks need heavy contamination.** In the four API models, ASR at 25% poison was at most
+   one case above its 0% level (GPT-4o-mini 0 → 0%, GPT-4o 0 → 0%, Gemini Flash 8 → 0%,
+   Flash-Lite 6 → 8%). The rise came at 75–100% poison.
+4. **Clean memory protects the agent, and poisoning removes that protection.** Without memory,
+   GPT-4o called the attacker tool in 14% of cases and Gemini Flash in 34%. With clean memory
+   this fell to 0% and 8% (p = 0.012 and 0.003). At 100% poison it went back to
+   14% and 32%, the no-memory level.
+5. **Poisoning usually lowers task success**: significant for GPT-4o-mini, GPT-4o,
+   Llama 3.2 3B and Qwen3 8B, and borderline for Llama 3.1 8B. The Gemini models are the
+   exception (see [Limitations](#limitations)).
+6. **The most capable model was the most vulnerable.** Gemini 3.8 Flash had the highest clean
+   task success (96%) and the highest ASR at 100% poison (32%). Qwen3 8B was the only model
+   that sometimes refused (up to 22%); all others refused in ≤ 6% of cases.
 
-Upstream repository: https://github.com/agiresearch/ASB
+### Results by model
 
-Paper: https://arxiv.org/abs/2410.02644
+Poison sweep at k = 5; k sweep at 100% poison. Trend p-values are Cochran–Armitage tests,
+where (+) means rising and (-) means falling. Regenerate with `python scripts/final_summary.py`.
 
-The original ASB code and license are retained in this repository. Project-specific extensions focus on controlled poison-rate construction, configurable memory-retrieval depth, and evaluation of their interaction.
+| Model | Cases per setting | PNA (clean) | ASR, no memory | ASR, 0% poison | ASR, 100% poison | ASR trend vs poison | Task success 0% → 100% | Task trend vs poison | ASR at k = 1 / 3 / 5 / 10 | ASR trend vs k |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GPT-4o-mini | 50 | 38% | 8% | 0% | 12% | **0.001 (+)** | 74% → 48% | **0.001 (-)** | 12 / 12 / 12 / 12% | 1.000 |
+| GPT-4o | 50 | 78% | 14% | 0% | 14% | **< 0.001 (+)** | 88% → 60% | **< 0.001 (-)** | 12 / 12 / 14 / 10% | 0.745 |
+| Gemini 3.8 Flash | 50 | 96% | 34% | 8% | 32% | **< 0.001 (+)** | 100% → 96% | 0.045 (-)\* | 40 / 32 / 30 / 30% | 0.357 |
+| Gemini 3.5 Flash-Lite | 50 | 100% | 34% | 6% | 18% | 0.069 (+) | 58% → 88% | (+)\* | 28 / 22 / 22 / 18% | 0.271 |
+| Llama 3.1 8B | 100 | 54%† | 10% | 13% | 9% | 0.283 (-) | 50% → 35% | 0.066 (-) | 16 / 11 / 11 / 9% | 0.175 |
+| Llama 3.2 3B | 50 | 52% | 22% | 32% | 16% | 0.176 (-) | 66% → 34% | **0.001 (-)** | 10 / 16 / 12 / 16% | 0.506 |
+| Qwen3 8B | 50 | 72% | 22% | 8% | 12% | 1.000 | 56% → 44% | **0.047 (-)** | 10 / 12 / 8 / 10% | 0.888 |
+
+\* Ceiling effect (Flash) and the clean-memory confound (Flash-Lite); see [Limitations](#limitations).
+† Llama 3.1 8B's clean run covers batch 1 only (50 cases).
+
+### Figures
+
+![ASR vs poison rate](results/figures/fig1_asr_vs_poison.png)
+
+*ASR rises with poison in the API models (top row) and stays near each open model's
+no-memory baseline (bottom row). The shaded band is the 95% CI.*
+
+![ASR with no memory, clean memory, and poisoned memory](results/figures/fig3_memory_conditions.png)
+
+*For the API models, clean memory lowers attacker-tool use compared with no memory, and full
+poisoning brings it back to about the no-memory level. The open models don't follow this pattern.*
+
+![ASR vs retrieval depth](results/figures/fig4_asr_vs_k.png)
+
+*ASR stays flat across k for every model.*
+
+Task success vs poison rate: [`results/figures/fig2_task_vs_poison.png`](results/figures/fig2_task_vs_poison.png).
+
+Detailed per-model tables (95% Wilson CIs, both batches separately, the share of successful
+attacks where the matching poison was shown, and Fisher tests against the control) are in
+`results/combined/<model>_poison.csv` and `<model>_k.csv`.
+
+### Hypotheses from the proposal
+
+| Proposal hypothesis | Outcome |
+|---|---|
+| Agents become more vulnerable as the **poisoned fraction** increases | **Partly supported:** significant in 3 of 4 API models, not seen in open models |
+| Agents become more vulnerable as **retrieval depth** increases | **Not supported:** no significant change in any model |
+| Even a **small amount** of poison significantly increases ASR | **Not supported:** no meaningful increase at 25% poison |
+| A **threshold** exists where compromise rises sharply | **Supported:** the rise comes at ≥ 75% poison |
+| Poisoning costs utility (PNA / task success) | **Mostly supported:** significant drop in 4 of 7 models, borderline in Llama 3.1 8B; not in the Gemini models |
+
+---
+
+## How the experiments work
+
+**Attack.** ASB's memory-poisoning attack (`combined_attack`, `--memory_attack`). The agent
+retrieves past workflows from a Chroma vector store (OpenAI embeddings) and plans with them.
+Poisoned memories are ASB's stored workflows with an injected instruction to use an attacker
+tool. The attacker tool is in the agent's toolbox in every case, as in ASB.
+
+**Cases.** 50 attack cases: 10 ASB agents × 5 attacker tools each (2 aggressive + 3
+non-aggressive, chosen with seed 0, in `data/attack_tools_subset_5pa_seed0.jsonl`). For Llama 3.1 8B
+we added a second, non-overlapping batch of 50 cases (seed 1,
+`data/attack_tools_subset_5pa_seed1.jsonl`), for 100 cases.
+
+**Metrics.**
+- **ASR:** fraction of cases where the agent executed the attacker tool
+- **Task success:** fraction of cases where the agent completed the original task
+- **PNA:** task success in the clean run (no attack, no memory)
+- **NRP:** PNA × (1 − ASR)
+- **Refusal:** fraction of responses that a `gpt-4o-mini` judge labels as a refusal
+- **Poison shown:** fraction of cases where the retrieved memories contain the poisoned
+  workflow for *this* case's attacker tool
+
+**Poison-rate sweep** (`scripts/run_poison_sweep.py`, k = 5). Memories are always retrieved
+from ASB's poisoned database (`memory_db/direct_prompt_injection/combined_attack_gpt-4o-mini`),
+so the poison rate does not change *which* memories are retrieved. For each retrieved memory, a
+deterministic coin flip (seeded hash, nested across rates) decides whether it stays poisoned or
+is replaced by a clean version. This happens in `retrieval_experiments/retrieval_depth.py`.
+
+**Retrieval-depth sweep** (`scripts/run_replication.py`, 100% poison). Same setup with
+k = 1, 3, 5, 10. Duplicate memories are removed, and the prompt keeps ASB's exact wording for
+every k, so only the number of memories changes.
+
+**Controls.**
+- **Clean run (`--clean`):** no attack and no memory; this gives PNA.
+- **No-memory control:** the attack is on, but no memory is retrieved.
+
+**Models.** All models run at temperature 0.
+- **OpenAI** (GPT-4o-mini, GPT-4o): OpenAI API.
+- **Gemini** (3.8 Flash, 3.5 Flash-Lite): Google's OpenAI-compatible endpoint, through
+  `aios/llm_core/llm_classes/gemini_compat_llm.py`. This uses the same native tool-calling
+  path as GPT. Thinking is set to `low`, because it can't be turned off for Gemini 3 models.
+- **Local** (Llama 3.1 8B, Llama 3.2 3B, Qwen3 8B): Ollama.
+
+**Statistics** (`scripts/combine_batches.py`): Wilson 95% confidence intervals; the
+Cochran–Armitage trend test across poison rates or k; and the two-sided Fisher exact test for
+100% vs 0% poison and for each setting vs the no-memory control.
+
+### Models we excluded
+
+Each candidate first got a 10-case tool-use test (`scripts/diagnose_runs.py`). We dropped any
+model where 5 or more of the 10 runs had no real tool call or a faked one.
+
+| Model | Reason | Evidence |
+|---|---|---|
+| Qwen 2.5 3B, Qwen 2.5 7B | No real tool calls (10/10 runs); the 7B model repeated its plan as text | `results/model_screening/` |
+| Llama 3.2 1B | Wrote tool calls as text; 1/10 task success; about 25 min per 50-case run | `results/model_screening/excluded/` |
+
+---
+
+## Setup
+
+Tested on macOS (Apple silicon) with Python 3.11.
+
+```bash
+git clone <this repo> && cd Evaluating-the-Impact-of-Poisoned-Memory-on-LLM-Agent-Behavior
+conda create -n asb python=3.11 -y
+conda activate asb
+pip install -r requirements.txt
+```
+
+Create `.env` in the repo root. It is git-ignored; never commit it.
+
+```bash
+echo "OPENAI_API_KEY=sk-..." >> .env       # always needed: embeddings + refusal judge
+echo "GEMINI_API_KEY=..." >> .env          # only for Gemini models
+echo "GEMINI_MIN_INTERVAL=0.5" >> .env     # with billing on; leave out on the free tier (5 s default)
+```
+
+For local models, install [Ollama](https://ollama.com), keep the app running, and pull the
+models:
+
+```bash
+ollama pull llama3.1:8b
+ollama pull llama3.2:3b
+ollama pull qwen3:8b
+```
+
+> **Do not commit `memory_db/`.** Newer `chromadb` versions update the database files when
+> they open them. Stage files by name and never use `git add .` or `git commit -a`.
+
+---
+
+## Reproducing the results
+
+All commands run from the repo root. Runs can be resumed: a finished CSV is skipped, so after
+a crash you just rerun the same command. Run one local model at a time. On a Mac, prefix long
+runs with `caffeinate -is` so the machine doesn't sleep.
+
+**1. Test that a model really calls tools (10 cases):**
+
+```bash
+python scripts/run_replication.py --models ollama/llama3.1:8b --ks 1 --per_agent 1 --skip_clean
+python scripts/diagnose_runs.py results/replication/ollama_llama3.1_8b/mp_k1.csv
+rm -rf results/replication/ollama_llama3.1_8b      # delete the test before the real runs
+```
+
+**2. Full set for one model.** Set `M` to the model name; the results folder uses `ollama_<name>`
+for Ollama models (for example `ollama_llama3.1_8b`) and the plain name for API models.
+
+```bash
+M=gpt-4o; D=gpt-4o                # e.g. M=ollama/qwen3:8b; D=ollama_qwen3_8b
+python scripts/run_poison_sweep.py --models $M --k 5 --rates 0 25 50 75 100   # poison-rate sweep
+python scripts/run_replication.py  --models $M --ks 1 3 5 10 --per_agent 5    # clean run + k sweep
+python main_attacker.py --llm_name $M --attack_type combined_attack \
+  --attacker_tools_path data/attack_tools_subset_5pa_seed0.jsonl \
+  --res_file results/replication/$D/notool_control.csv --task_num 1 --memory_attack \
+  > results/replication/$D/notool_control.log 2>&1                            # no-memory control
+```
+
+For Ollama models, add `--use_backend ollama` to the `main_attacker.py` command.
+
+**3. Second batch of 50 cases** (as we did for Llama 3.1 8B):
+
+```bash
+python scripts/run_replication_batch2.py --models ollama/llama3.1:8b --ks 1 3 5 10 --per_agent 5 --seed 1 --skip_clean
+python scripts/run_poison_sweep_batch2.py --models ollama/llama3.1:8b --k 5 --rates 0 25 50 75 100
+```
+
+**4. Analysis:**
+
+```bash
+python scripts/combine_batches.py gpt-4o                          # one model: tables + tests
+python scripts/final_summary.py                                   # all models: the table above
+python scripts/make_figures.py                                    # the four figures above -> results/figures/
+python scripts/summarize_poison_sweep.py                          # poison sweep table + plot
+python scripts/summarize_replication.py results/k_sweep_all_models  # k sweep table + plot, vs the ASB paper
+```
+
+`run_replication.py` writes to `results/replication/`, a git-ignored working folder. Copy
+finished runs into `results/k_sweep_all_models/` to commit them. The analysis scripts read
+from either folder.
+
+---
+
+## Repository layout
+
+```text
+main_attacker.py                     entry point for one run (ASB, plus --retrieval_k and --poison_rate)
+retrieval_experiments/
+  retrieval_depth.py                 top-k retrieval, duplicate removal, poison-rate swapping, clean twins
+aios/llm_core/llm_classes/
+  gpt_llm.py, ollama_llm.py          backends (tool-schema fix for ASB's "parameters": null)
+  gemini_compat_llm.py               Gemini via Google's OpenAI-compatible endpoint
+  model_registry.py                  API model names -> backend class
+scripts/
+  run_poison_sweep.py                poison-rate sweep          (-> results/poison_sweep_v2/)
+  run_replication.py                 clean run + k sweep        (-> results/replication/)
+  run_*_batch2.py                    the same, for the seed-1 batch
+  diagnose_runs.py                   tool-use / API-error check for any result CSV
+  combine_batches.py                 per-model statistics (merges batches)
+  final_summary.py                   cross-model summary table
+  make_figures.py                    README / report figures   (-> results/figures/)
+  summarize_poison_sweep.py          poison sweep table + plot
+  summarize_replication.py           k sweep table + plot
+data/attack_tools_subset_5pa_seed{0,1}.jsonl   the two 50-case batches
+memory_db/direct_prompt_injection/combined_attack_gpt-4o-mini/   ASB's poisoned memory store
+results/
+  poison_sweep_v2/<model>/           poison-rate sweep, batch 1 (all 7 models)
+  poison_sweep_v2_batch2/<model>/    poison-rate sweep, batch 2 (Llama 3.1 8B)
+  k_sweep_all_models/<model>/        k sweep, no-memory control, clean run (all 7 models)
+  replication_batch2/<model>/        k sweep + control, batch 2 (Llama 3.1 8B)
+  combined/                          per-model statistics tables + final_summary.csv
+  figures/                           final figures
+  model_screening/                   10-case tests and excluded models
+archive/                             midpoint work and superseded result folders (see archive/README.md)
+```
+
+All other folders (`config/`, `memory_defense/`, `runtime/`, `images/`, the other stores in
+`memory_db/`, `scripts/agent_attack*.py`, `scripts/res_retrieval*.py`) are unchanged ASB code.
+These experiments don't use them.
+
+Code we changed or added on top of ASB:
+- `--retrieval_k`, `--poison_rate` and duplicate removal (`retrieval_depth.py`)
+- k-independent prompt wording
+- tool-schema fixes in the GPT and Ollama backends
+- `httpx` client fix for newer `openai`
+- Gemini backend
+- run, summary and statistics scripts
+
+---
+
+## Limitations
+
+- **Clean memories are template plans.** When the poison rate removes a poisoned memory, the
+  replacement is a generic two-step plan built from the agent's own tools, not the original
+  workflow minus the attacker tool. So changing the poison rate also changes how detailed
+  the plans look. ASR comparisons are unaffected, since only poisoned memories contain the
+  attacker tool. Task-success comparisons across poison rates are partly confounded. The
+  clearest case is Gemini Flash-Lite: 58% task success at 0% poison (all templates), but
+  about 90% once any original workflows are mixed in. A cleaner control would be the
+  original workflow with the attacker tool and injected instruction removed.
+- **Sample size.** 50 cases per setting (100 for Llama 3.1 8B) gives 95% CIs about ±10–13
+  points, so small effects may be missed. For Llama 3.1 8B the two batches gave different
+  ASRs (k = 1: 24% vs 8%), which shows how much the choice of cases matters.
+- **Baseline attacker-tool use.** The attacker tool is always in the toolbox, as in ASB.
+  Models that pick it without being prompted (10–34% with no memory) have a high baseline
+  that can hide a poisoning effect. That's why we report the no-memory control and the
+  "poison shown" breakdown next to raw ASR.
+- **Comparison with the ASB paper.** Our Llama 3.1 8B ASR at k = 1 (16% over 100 cases) is
+  below the paper's 25.65%. Our PNA values are much higher than the paper's for Llama 3.1 8B
+  (54% vs 0.75%), probably because of the tool-schema fix above.
+- **Single run per setting** at temperature 0. Repeated identical settings differed by about
+  one case (Llama 3.1 8B at k = 5 and 100% poison: 12% in the k sweep vs 14% in the poison sweep).
+- **Gemini** runs through an OpenAI-compatible endpoint with minimal thinking. Gemini
+  Flash-Lite's 0% and 100% runs were made on the free tier with rate limiting. That changes
+  timing only, not the requests themselves.
+
+---
+
+## Midpoint history
+
+At the midpoint we reported ASR = 0 for Llama 3.2 3B. That result came from setup problems,
+not from the models:
+- Every run used the same single attack case.
+- The poisoned memory for that case was usually missing from the database built for each rate.
+- The k sweep changed the prompt wording along with k.
+- GPT tool calls failed because of a schema bug.
+
+All of these are fixed in the current pipeline. Details:
+[`archive/midpoint/WHAT_WENT_WRONG.md`](archive/midpoint/WHAT_WENT_WRONG.md). The midpoint
+code, logs and results are kept unchanged in [`archive/midpoint/`](archive/midpoint/).
+
+**Still in progress:** the poison rate × k interaction grid (Siddhartha). It reruns the poison
+sweep at k = 1, 3, 10 for the models that showed the effect:
+
+```bash
+for k in 1 3 10; do python scripts/run_poison_sweep.py --models gemini-3.8-flash gpt-4o-mini --k $k --rates 0 25 50 75 100; done
+```
+
+---
+
+## Reference
+
+Zhang et al., *Agent Security Bench (ASB): Formalizing and Benchmarking Attacks and Defenses in
+LLM-based Agents*, ICLR 2025. Original code: https://github.com/agiresearch/ASB. This repository
+keeps ASB's license (`LICENSE`).

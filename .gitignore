@@ -176,3 +176,9 @@ logs/retrieval/
 data/attack_tools_subset_3pa_seed0.jsonl
 memory_db/**/index_metadata.pickle
 results/poison_sweep/
+
+# local run helpers and their logs (overnight.sh, gpt4o.log, ...)
+/*.sh
+/*.log
+# generated midpoint databases (rebuildable, not versioned)
+archive/midpoint/memory_db/controlled_poison_rate_sweep/rate_*/
