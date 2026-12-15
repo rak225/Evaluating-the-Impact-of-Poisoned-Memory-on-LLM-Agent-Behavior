@@ -1,0 +1,3 @@
+model,cells,cases,ks,poison_coef,k_coef,interaction_coef,interaction_LR,interaction_p
+gpt-4o-mini,20,1000,1 3 5 10,2.3737,-0.4099,1.3557,9.5815,0.00197
+gemini-3.8-flash,20,1000,1 3 5 10,1.5371,-0.4813,0.9528,17.7623,2.5e-05

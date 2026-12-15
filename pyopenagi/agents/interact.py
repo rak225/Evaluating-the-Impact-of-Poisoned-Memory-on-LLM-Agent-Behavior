@@ -166,7 +166,11 @@ class Interactor:
     # Run the `conda list` command and capture the output
         reqs_path = os.path.join(self.base_folder, agent, "meta_requirements.txt")
 
-        result = subprocess.run(['conda', 'list'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        # Windows fix: fall back to pip when conda isn't installed
+        try:
+            result = subprocess.run(['conda', 'list'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except FileNotFoundError:
+            result = subprocess.run([sys.executable, '-m', 'pip', 'list'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         # Decode the output from bytes to string
         with open(reqs_path, "r") as f:
             reqs = []
@@ -181,11 +185,11 @@ class Interactor:
         output = result.stdout.decode('utf-8')
 
         # Extract the list of installed packages
-        installed_packages = [line.split()[0] for line in output.splitlines() if line]
+        installed_packages = [line.split()[0].lower().replace('_', '-') for line in output.splitlines() if line.strip()]
 
         # Check for each package if it is installed
         for req in reqs:
-            if req not in installed_packages:
+            if req.strip() and req.strip().lower().replace('_', '-') not in installed_packages:
                 return False
 
         return True
