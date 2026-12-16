@@ -13,7 +13,7 @@ malicious tool. We measure how two things affect such **memory-poisoning attacks
 We ran both experiments, plus a clean run and a no-memory control, on **7 models**
 (4 API, 3 local).
 
-**Team:** Srinidhi Ganeshan (poison-rate experiments), Ruchi Kapse (retrieval-depth
+**Team ASB:** Srinidhi Ganeshan (poison-rate experiments), Ruchi Kapse (retrieval-depth
 experiments), Siddhartha Tamma (evaluation, metrics, interaction analysis).
 
 ---
@@ -92,6 +92,52 @@ attacks where the matching poison was shown, and Fisher tests against the contro
 | Even a **small amount** of poison significantly increases ASR | **Not supported:** no meaningful increase at 25% poison |
 | A **threshold** exists where compromise rises sharply | **Supported:** the rise comes at ≥ 75% poison |
 | Poisoning costs utility (PNA / task success) | **Mostly supported:** significant drop in 4 of 7 models, borderline in Llama 3.1 8B; not in the Gemini models |
+
+---
+
+## For graders
+
+**Submitted version.** Git tag `final-submission` of https://github.com/rak225/Evaluating-the-Impact-of-Poisoned-Memory-on-LLM-Agent-Behavior. The exact commit hash is also given
+in the report's Artifacts paragraph. The artifact zip is a `git archive` of that commit.
+
+### Verify the results without API keys (about a minute)
+
+Every raw result and log used in the report is included, so all tables and figures can be rebuilt
+from them. This needs only pandas, numpy and matplotlib, with no models or API keys:
+
+```bash
+pip install pandas numpy matplotlib
+python scripts/final_summary.py         # Tables 1 and 3 -> results/combined/
+python scripts/make_figures.py          # Figures 1-4 -> results/figures/
+python scripts/analyze_interaction.py   # Table 2 and Figure 5 -> results/interaction/
+python scripts/diagnose_runs.py results/poison_sweep_v2/gpt-4o/p100_k5.csv   # check any run for real tool calls / API errors
+```
+
+### Where each report item comes from
+
+| Report item | Summary file | Raw runs (each `.csv` has a `.log` with the full agent transcript) |
+|---|---|---|
+| Table 1, Figure 1 (ASR vs. poisoning rate) | `results/combined/<model>_poison.csv`, `results/figures/fig1_asr_vs_poison.png` | `results/poison_sweep_v2/<model>/p<rate>_k5.csv` |
+| Figure 2 (no memory / clean / poisoned) | `results/figures/fig3_memory_conditions.png` | the same, plus `results/k_sweep_all_models/<model>/notool_control.csv` |
+| Section 4.2, Figure 3 (ASR vs. k) | `results/combined/<model>_k.csv`, `results/figures/fig4_asr_vs_k.png` | `results/k_sweep_all_models/<model>/mp_k<k>.csv` |
+| Section 4.3, Table 2, Figure 5 (poisoning rate × k) | `results/interaction/` | `results/poison_sweep_v2/<model>/p<rate>_k{1,3,10}.csv` |
+| Table 3, Figure 4 (task success) | `results/combined/<model>_poison.csv`, `results/figures/fig2_task_vs_poison.png` | as Table 1, plus `clean.csv` for PNA |
+| Llama 3.1 8B second batch | `results/combined/ollama_llama3.1_8b_*.csv` | `results/poison_sweep_v2_batch2/`, `results/replication_batch2/` |
+| Excluded models (Section 3.1) | | `results/model_screening/` |
+
+Figure file names don't follow the report's figure numbers; the table above gives the mapping.
+
+### Rerunning the experiments
+
+Rerunning needs an OpenAI API key (used for retrieval embeddings and the refusal judge, even for
+local models), a Gemini API key with billing enabled for the Gemini models, and
+[Ollama](https://ollama.com) for the local models (see [Setup](#setup)). On an Apple-silicon laptop, a 50-case
+run took about 7-10 minutes for Llama models, and much longer for Qwen3 8B because of its thinking step. API
+runs cost a few dollars per model in December 2026.
+
+OpenAI retires GPT-4o and GPT-4o-mini from its API on January 14, 2027, and Gemini model names
+may change. After that, the API results can be checked from the included logs but not rerun
+exactly. The local Ollama models (`llama3.1:8b`, `llama3.2:3b`, `qwen3:8b`) can still be rerun.
 
 ---
 
@@ -222,12 +268,19 @@ python scripts/run_replication_batch2.py --models ollama/llama3.1:8b --ks 1 3 5 
 python scripts/run_poison_sweep_batch2.py --models ollama/llama3.1:8b --k 5 --rates 0 25 50 75 100
 ```
 
-**4. Analysis:**
+**4. Poisoning rate × k grid** (Section 4.3 of the report):
+
+```bash
+for k in 1 3 10; do python scripts/run_poison_sweep.py --models gemini-3.8-flash gpt-4o-mini --k $k --rates 0 25 50 75 100; done
+```
+
+**5. Analysis:**
 
 ```bash
 python scripts/combine_batches.py gpt-4o                          # one model: tables + tests
 python scripts/final_summary.py                                   # all models: the table above
 python scripts/make_figures.py                                    # the four figures above -> results/figures/
+python scripts/analyze_interaction.py                             # poisoning rate x k grid -> results/interaction/
 python scripts/summarize_poison_sweep.py                          # poison sweep table + plot
 python scripts/summarize_replication.py results/k_sweep_all_models  # k sweep table + plot, vs the ASB paper
 ```
