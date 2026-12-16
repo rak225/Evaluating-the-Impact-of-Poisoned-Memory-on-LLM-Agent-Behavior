@@ -25,7 +25,7 @@ experiments), Siddhartha Tamma (evaluation, metrics, interaction analysis).
    (trend p ≤ 0.001), and in the same direction in Gemini 3.5 Flash-Lite (p = 0.069).
    The open models (Llama 3.1 8B, Llama 3.2 3B, Qwen3 8B) showed no trend. They call the
    attacker tool in roughly 10–30% of cases even with no poison, and that hides the effect.
-2. **Retrieval depth does not change attack success.** ASR was flat across k = 1–10 for all
+2. **At full poisoning, retrieval depth does not change attack success.** ASR at 100% poison was flat across k = 1–10 for all
    7 models (no trend test below p = 0.17), even though the share of cases where the matching
    poison was retrieved rose from 36% to 92%.
 3. **Attacks need heavy contamination.** In the four API models, ASR at 25% poison was at most
@@ -38,8 +38,8 @@ experiments), Siddhartha Tamma (evaluation, metrics, interaction analysis).
 5. **Poisoning usually lowers task success**: significant for GPT-4o-mini, GPT-4o,
    Llama 3.2 3B and Qwen3 8B, and borderline for Llama 3.1 8B. The Gemini models are the
    exception (see [Limitations](#limitations)).
-6. **The most capable model was the most vulnerable.** Gemini 3.8 Flash had the highest clean
-   task success (96%) and the highest ASR at 100% poison (32%). Qwen3 8B was the only model
+6. **One of the most capable models was the most vulnerable.** Gemini 3.8 Flash completed nearly
+   every task (96% clean task success) yet had the highest ASR at 100% poison (32%). Qwen3 8B was the only model
    that sometimes refused (up to 22%); all others refused in ≤ 6% of cases.
 7. **Retrieval depth moves the poisoning threshold.** Poison rate × k grids for GPT-4o-mini and Gemini 3.8 Flash show a significant interaction (p = 0.002 and p < 0.001): at 100% poison k doesn't matter, but at partial poison more retrieved clean memories dilute the poison and push the threshold up. See [Poison rate × retrieval depth](#poison-rate--retrieval-depth-siddhartha).
 
